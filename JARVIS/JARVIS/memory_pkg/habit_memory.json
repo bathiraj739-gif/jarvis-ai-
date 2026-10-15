@@ -1,0 +1,58 @@
+[
+  {
+    "id": "intent::general::unknown",
+    "created_at": "2026-03-15T18:29:18.702325Z",
+    "updated_at": "2026-03-17T12:44:25.039835Z",
+    "description": "User often issues intent 'unknown' in domain 'general'.",
+    "evidence_count": 147,
+    "last_observed_at": "2026-03-17T12:44:25.039835Z",
+    "metadata": {
+      "last_utterance": ".",
+      "last_parameters": {
+        "habit_reinforced": true,
+        "habit_evidence_count": 146
+      }
+    }
+  },
+  {
+    "id": "intent::general::small_talk",
+    "created_at": "2026-03-17T05:23:56.283105Z",
+    "updated_at": "2026-03-17T14:45:34.065470Z",
+    "description": "User often issues intent 'small_talk' in domain 'general'.",
+    "evidence_count": 61,
+    "last_observed_at": "2026-03-17T14:45:34.065470Z",
+    "metadata": {
+      "last_utterance": "Obrigado.",
+      "last_parameters": {
+        "habit_reinforced": true,
+        "habit_evidence_count": 60
+      }
+    }
+  },
+  {
+    "id": "intent::general::ask_question",
+    "created_at": "2026-03-17T05:37:36.356497Z",
+    "updated_at": "2026-03-17T05:50:45.509561Z",
+    "description": "User often issues intent 'ask_question' in domain 'general'.",
+    "evidence_count": 2,
+    "last_observed_at": "2026-03-17T05:50:45.509561Z",
+    "metadata": {
+      "last_utterance": "What is this?",
+      "last_parameters": {}
+    }
+  },
+  {
+    "id": "intent::smart_home::control_device",
+    "created_at": "2026-03-17T05:50:57.340039Z",
+    "updated_at": "2026-03-17T05:50:57.340039Z",
+    "description": "User often issues intent 'control_device' in domain 'smart_home'.",
+    "evidence_count": 1,
+    "last_observed_at": "2026-03-17T05:50:57.340039Z",
+    "metadata": {
+      "last_utterance": "on",
+      "last_parameters": {
+        "action": "turn_on"
+      }
+    }
+  }
+]

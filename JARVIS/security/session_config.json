@@ -1,0 +1,8 @@
+{
+  "session_timeout": 3600,
+  "token_expiry_days": 30,
+  "max_sessions_per_user": 5,
+  "max_tokens_per_user": 10,
+  "max_failed_attempts": 5,
+  "lockout_duration": 900
+}

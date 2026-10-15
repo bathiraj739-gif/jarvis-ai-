@@ -1,0 +1,55 @@
+# ─── JARVIS v9.0 Requirements ─────────────────────────────────────────────────
+# Install: pip install -r requirements.txt
+
+# ── Core API & async ──────────────────────────────────────────────────────────
+fastapi
+uvicorn[standard]
+websockets
+python-dotenv
+requests
+pydantic
+orjson
+
+# ── Groq (STT + LLM) ─────────────────────────────────────────────────────────
+groq>=0.9.0
+
+# ── Audio capture ─────────────────────────────────────────────────────────────
+sounddevice
+soundfile
+numpy
+
+# ── Voice Activity Detection (Silero VAD) ─────────────────────────────────────
+torch          # CPU-only is fine: pip install torch --index-url https://download.pytorch.org/whl/cpu
+faster-whisper
+webrtcvad
+
+# ── TTS ───────────────────────────────────────────────────────────────────────
+pyttsx3
+elevenlabs     # optional: for premium TTS voice
+
+# ── Browser automation ────────────────────────────────────────────────────────
+playwright     # after install: playwright install chromium
+
+# ── GUI / OS automation ───────────────────────────────────────────────────────
+pyautogui
+pygetwindow
+psutil
+
+# ── System ────────────────────────────────────────────────────────────────────
+apscheduler
+reportlab
+python-docx
+openpyxl
+yt-dlp
+
+# ── Optional / extra ─────────────────────────────────────────────────────────
+serpapi        # for SerpAPI web search
+pvporcupine    # for Picovoice wake word (alternative)
+
+# API Database & Multipart 
+sqlalchemy
+python-multipart
+
+# MySQL Backend Support
+pymysql
+cryptography

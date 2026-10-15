@@ -1,0 +1,232 @@
+[
+  {
+    "id": "intent::open_url::youtube",
+    "created_at": "2026-03-20T10:27:07.107776Z",
+    "updated_at": "2026-04-05T05:34:12.698730Z",
+    "description": "User often issues intent 'open_url' on target 'youtube'",
+    "evidence_count": 15,
+    "last_observed_at": "2026-04-05T05:34:12.698730Z",
+    "metadata": {
+      "last_utterance": "open youtube",
+      "intent": "open_url",
+      "targets": [
+        "youtube"
+      ]
+    }
+  },
+  {
+    "id": "intent::get_time::general",
+    "created_at": "2026-03-20T10:27:08.870479Z",
+    "updated_at": "2026-04-04T19:08:56.788203Z",
+    "description": "User often issues intent 'get_time'",
+    "evidence_count": 3,
+    "last_observed_at": "2026-04-04T19:08:56.788203Z",
+    "metadata": {
+      "last_utterance": "what time is it",
+      "intent": "get_time",
+      "targets": []
+    }
+  },
+  {
+    "id": "intent::open_app::up the jar with",
+    "created_at": "2026-03-25T11:49:17.723085Z",
+    "updated_at": "2026-03-25T11:49:17.723085Z",
+    "description": "User often issues intent 'open_app' on target 'up the jar with'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-03-25T11:49:17.723085Z",
+    "metadata": {
+      "last_utterance": "open up the jar with",
+      "intent": "open_app",
+      "targets": [
+        "up the jar with"
+      ]
+    }
+  },
+  {
+    "id": "intent::open_app::notes jarvis",
+    "created_at": "2026-03-25T11:49:31.988757Z",
+    "updated_at": "2026-03-25T11:49:31.988757Z",
+    "description": "User often issues intent 'open_app' on target 'notes jarvis'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-03-25T11:49:31.988757Z",
+    "metadata": {
+      "last_utterance": "open notes, jarvis.",
+      "intent": "open_app",
+      "targets": [
+        "notes jarvis"
+      ]
+    }
+  },
+  {
+    "id": "intent::open_app::the notes",
+    "created_at": "2026-03-25T11:50:11.885969Z",
+    "updated_at": "2026-03-25T11:50:11.885969Z",
+    "description": "User often issues intent 'open_app' on target 'the notes'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-03-25T11:50:11.885969Z",
+    "metadata": {
+      "last_utterance": "go to the notes and start to un-write it well.",
+      "intent": "open_app",
+      "targets": [
+        "the notes"
+      ]
+    }
+  },
+  {
+    "id": "intent::open_app::to un-write it well",
+    "created_at": "2026-03-25T11:50:12.437128Z",
+    "updated_at": "2026-03-25T11:50:12.437128Z",
+    "description": "User often issues intent 'open_app' on target 'to un-write it well'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-03-25T11:50:12.437128Z",
+    "metadata": {
+      "last_utterance": "go to the notes and start to un-write it well.",
+      "intent": "open_app",
+      "targets": [
+        "to un-write it well"
+      ]
+    }
+  },
+  {
+    "id": "intent::llm_chat::general",
+    "created_at": "2026-03-25T12:38:18.212753Z",
+    "updated_at": "2026-04-05T06:34:50.698815Z",
+    "description": "User often issues intent 'llm_chat'",
+    "evidence_count": 64,
+    "last_observed_at": "2026-04-05T06:34:50.698815Z",
+    "metadata": {
+      "last_utterance": "thank you for watching, see you in the next video, see you in the next video, see you in",
+      "intent": "llm_chat",
+      "targets": []
+    }
+  },
+  {
+    "id": "intent::open_app::notepad",
+    "created_at": "2026-03-25T12:38:29.145670Z",
+    "updated_at": "2026-04-04T19:19:44.112345Z",
+    "description": "User often issues intent 'open_app' on target 'notepad'",
+    "evidence_count": 2,
+    "last_observed_at": "2026-04-04T19:19:44.112345Z",
+    "metadata": {
+      "last_utterance": "i can move.",
+      "intent": "open_app",
+      "targets": [
+        "notepad"
+      ]
+    }
+  },
+  {
+    "id": "intent::youtube_play::youtube",
+    "created_at": "2026-03-25T12:41:25.979186Z",
+    "updated_at": "2026-04-05T06:32:29.571186Z",
+    "description": "User often issues intent 'youtube_play' on target 'youtube'",
+    "evidence_count": 3,
+    "last_observed_at": "2026-04-05T06:32:29.571186Z",
+    "metadata": {
+      "last_utterance": "i am going to play it out.",
+      "intent": "youtube_play",
+      "targets": [
+        "youtube"
+      ]
+    }
+  },
+  {
+    "id": "intent::open_app::file manager",
+    "created_at": "2026-03-25T12:45:11.763155Z",
+    "updated_at": "2026-03-25T12:45:11.763155Z",
+    "description": "User often issues intent 'open_app' on target 'file manager'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-03-25T12:45:11.763155Z",
+    "metadata": {
+      "last_utterance": "open file manager.",
+      "intent": "open_app",
+      "targets": [
+        "file manager"
+      ]
+    }
+  },
+  {
+    "id": "intent::system_info::general",
+    "created_at": "2026-03-25T12:45:46.350750Z",
+    "updated_at": "2026-03-25T12:47:43.346231Z",
+    "description": "User often issues intent 'system_info'",
+    "evidence_count": 5,
+    "last_observed_at": "2026-03-25T12:47:43.346231Z",
+    "metadata": {
+      "last_utterance": "open instagram jarvis",
+      "intent": "system_info",
+      "targets": []
+    }
+  },
+  {
+    "id": "intent::open_app::it",
+    "created_at": "2026-04-04T18:35:54.610159Z",
+    "updated_at": "2026-04-04T18:35:54.610159Z",
+    "description": "User often issues intent 'open_app' on target 'it'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-04-04T18:35:54.610159Z",
+    "metadata": {
+      "last_utterance": "open it.",
+      "intent": "open_app",
+      "targets": [
+        "it"
+      ]
+    }
+  },
+  {
+    "id": "intent::system_status::jarvis",
+    "created_at": "2026-04-04T19:10:00.639202Z",
+    "updated_at": "2026-04-04T19:10:00.639202Z",
+    "description": "User often issues intent 'system_status' on target 'Jarvis'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-04-04T19:10:00.639202Z",
+    "metadata": {
+      "last_utterance": "of jarvis, for what he will.",
+      "intent": "system_status",
+      "targets": [
+        "Jarvis"
+      ]
+    }
+  },
+  {
+    "id": "intent::create_note::general",
+    "created_at": "2026-04-04T19:10:47.528333Z",
+    "updated_at": "2026-04-04T19:10:47.528333Z",
+    "description": "User often issues intent 'create_note'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-04-04T19:10:47.528333Z",
+    "metadata": {
+      "last_utterance": "make a note buy milk",
+      "intent": "create_note",
+      "targets": []
+    }
+  },
+  {
+    "id": "intent::type_text::notepad_write",
+    "created_at": "2026-04-04T19:18:46.015750Z",
+    "updated_at": "2026-04-04T19:18:46.015750Z",
+    "description": "User often issues intent 'type_text' on target 'notepad_write'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-04-04T19:18:46.015750Z",
+    "metadata": {
+      "last_utterance": "i'm going to go.  i'm going up and down.  i like wooded.",
+      "intent": "type_text",
+      "targets": [
+        "notepad_write"
+      ]
+    }
+  },
+  {
+    "id": "intent::notepad_write::general",
+    "created_at": "2026-04-05T05:50:09.621698Z",
+    "updated_at": "2026-04-05T05:50:09.621698Z",
+    "description": "User often issues intent 'notepad_write'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-04-05T05:50:09.621698Z",
+    "metadata": {
+      "last_utterance": "okay.",
+      "intent": "notepad_write",
+      "targets": []
+    }
+  }
+]

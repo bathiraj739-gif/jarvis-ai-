@@ -1,0 +1,41 @@
+# Environments and dependencies
+.venv/
+venv/
+env/
+ENV/
+node_modules/
+
+# Python cache & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+
+# Environment files & secrets (DO NOT COMMIT SENSITIVE KEYS)
+.env
+*.env
+.env.local
+.env.*.local
+!.env.example
+!*.env.example
+
+# Logs and runtime artifacts
+*.log
+logs/
+*.sqlite3
+*.db
+debug_audio.wav
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Build outputs
+dist/
+build/
+*.egg-info/
