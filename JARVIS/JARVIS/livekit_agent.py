@@ -137,7 +137,7 @@ async def entrypoint(ctx: JobContext):
             llm=openai.LLM(
                 base_url="https://api.groq.com/openai/v1",
                 api_key=os.environ.get("GROQ_API_KEY"),
-                model="llama-3.3-70b-versatile"
+                model=os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
             ),
             tts=elevenlabs.TTS(
                 api_key=os.environ.get("ELEVENLABS_API_KEY"),

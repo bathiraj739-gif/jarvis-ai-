@@ -1,12 +1,14 @@
-"""Groq LLaMA 3.3 70B integration for JARVIS."""
+"""Groq integration for JARVIS."""
 
 from __future__ import annotations
 
 import logging
+import os
+import time
 from dataclasses import dataclass
-from typing import List, Mapping, Sequence
+from typing import List, Mapping, Sequence, Optional
 
-from config import GROQ_API_KEY
+from config import GROQ_API_KEY, GROQ_MODEL
 
 logger = logging.getLogger(__name__)
 
@@ -26,11 +28,11 @@ class GroqAgentError(RuntimeError):
 class GroqAgentConfig:
     """Configuration for the Groq LLM agent."""
 
-    model: str = "llama-3.1-8b-instant"
+    model: Optional[str] = None
 
 
 class GroqAgent:
-    """Thin wrapper around Groq chat completions."""
+    """Thin wrapper around Groq chat completions with retry and timeout."""
 
     def __init__(self, config: GroqAgentConfig | None = None) -> None:
         if Groq is None:
@@ -43,34 +45,42 @@ class GroqAgent:
             )
 
         self._config = config or GroqAgentConfig()
-        self._client = Groq(api_key=GROQ_API_KEY)
+        self.model = self._config.model or GROQ_MODEL or "llama-3.3-70b-versatile"
+        self._client = Groq(api_key=GROQ_API_KEY, timeout=15.0)
 
     def complete(
         self,
         messages: Sequence[Mapping[str, str]],
         system_prompt: str,
+        timeout: float = 15.0,
+        retries: int = 1,
     ) -> str:
-        """Run a chat completion and return the assistant text."""
+        """Run a chat completion with timeout (15s) and 1 retry."""
         payload: List[Mapping[str, str]] = [{"role": "system", "content": system_prompt}]
         payload.extend(messages)
 
-        try:
-            result = self._client.chat.completions.create(  # type: ignore[call-arg]
-                model=self._config.model,
-                messages=list(payload),
-                temperature=0.3,
-            )
-        except RateLimitError as exc:
-            logger.error("Groq rate limit exceeded: %s", exc)
-            # Return fallback response instead of crashing
-            return "Bro, my brain API hit its limit for now. Try again after a few minutes."
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("Groq chat completion failed: %s", exc)
-            raise GroqAgentError(f"Groq chat completion failed: {exc}") from exc
+        last_err = None
+        for attempt in range(retries + 1):
+            try:
+                result = self._client.chat.completions.create(
+                    model=self.model,
+                    messages=list(payload),
+                    temperature=0.3,
+                    timeout=timeout,
+                )
+                if not result.choices:
+                    raise GroqAgentError("Groq returned empty choices.")
+                choice = result.choices[0]
+                text = choice.message.content or ""
+                return text.strip()
+            except Exception as exc:
+                last_err = exc
+                logger.warning("[Groq] Attempt %d failed for model %s: %s", attempt + 1, self.model, exc)
+                if attempt < retries:
+                    time.sleep(0.5)
 
-        choice = result.choices[0]
-        text = choice.message.content or ""
-        return text.strip()
+        logger.error("[Groq] All attempts failed: %s", last_err)
+        raise GroqAgentError(f"Groq failed ({self.model}): {last_err}") from last_err
 
 
 __all__ = ["GroqAgent", "GroqAgentConfig", "GroqAgentError"]

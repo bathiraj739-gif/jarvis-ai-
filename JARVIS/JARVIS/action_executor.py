@@ -50,23 +50,28 @@ class ActionExecutor:
 
     def execute(self, intent: IntentResult) -> str:
         """Entry point for execution."""
+        logger.info("[Executor Stage c] Dispatching step %r (intent=%s, targets=%s, query=%r)",
+                    intent.raw, intent.intent, intent.targets, intent.query)
         print(f"\n  [COMMAND RECEIVED] {intent}", flush=True)
         t0 = time.perf_counter()
 
         try:
             result = self._dispatch(intent)
+            logger.info("[Executor Stage d] Step %r finished successfully. Return value: %r",
+                        intent.raw, result)
         except Exception as exc:
-            result = f"I encountered an error executing '{intent.intent}', Sir."
-            logger.error("[Executor] Failed: %s", exc, exc_info=True)
+            result = f"I encountered an error executing '{intent.intent}', Sir: {exc}"
+            logger.error("[Executor Stage d] Step %r failed with exception: %s",
+                         intent.raw, exc, exc_info=True)
             self.mem.log(intent.intent, intent.raw, str(exc), False)
             ms = int((time.perf_counter() - t0) * 1000)
-            print(f"  [ACTION FAILED] in {ms}ms", flush=True)
+            print(f"  [ACTION FAILED] in {ms}ms: {exc}", flush=True)
             return result
 
         # Persist to memory log
         self.mem.log(intent.intent, intent.raw, result or "", True)
         ms = int((time.perf_counter() - t0) * 1000)
-        print(f"  [ACTION EXECUTED] in {ms}ms", flush=True)
+        print(f"  [ACTION EXECUTED] in {ms}ms: {result!r}", flush=True)
         return result
 
     def _dispatch(self, intent: IntentResult) -> str:  # noqa: C901
@@ -110,9 +115,24 @@ class ActionExecutor:
             return "You look ready to conquer the day, Sir."
 
         # ── VOLUME ─────────────────────────────────────────────────────────────
-        if i == "volume_up":   return self.dm.laptop.volume_up()
-        if i == "volume_down": return self.dm.laptop.volume_down()
-        if i == "mute":        return self.dm.laptop.mute()
+        if i == "set_volume":
+            logger.info("[Executor Stage c] Tool called: dm.laptop.set_volume")
+            target = intent.targets[0] if intent.targets else (intent.query or "50")
+            try:
+                cleaned = re.sub(r"[^\d.]", "", target)
+                pct = float(cleaned) if cleaned else 50.0
+                return self.dm.laptop.set_volume(pct)
+            except Exception as e:
+                return f"Could not set volume: {e}"
+        if i == "volume_up":
+            logger.info("[Executor Stage c] Tool called: dm.laptop.volume_up")
+            return self.dm.laptop.volume_up()
+        if i == "volume_down":
+            logger.info("[Executor Stage c] Tool called: dm.laptop.volume_down")
+            return self.dm.laptop.volume_down()
+        if i == "mute":
+            logger.info("[Executor Stage c] Tool called: dm.laptop.mute")
+            return self.dm.laptop.mute()
 
         # ── SCREEN CONTROL ─────────────────────────────────────────────────────
         if i == "take_screenshot": return self.dm.laptop.screenshot()
@@ -151,14 +171,14 @@ class ActionExecutor:
         if i == "open_app":
             if not intent.targets:
                 return "Which app, Sir?"
-            app_name = intent.targets[0]
-            result = self.dm.laptop.launch_app(app_name)
-            # Fallback: if app not found, try opening via browser
-            if "not found" in result.lower() or "could not" in result.lower():
-                logger.info("[Executor] App '%s' not found locally, opening via browser.", app_name)
-                import webbrowser
-                webbrowser.open(f"https://www.google.com/search?q={app_name}")
-                return f"I couldn't find {app_name} installed, Sir. Opened a browser search instead."
+            raw_app_name = intent.targets[0]
+            from automation.app_control import resolve_app_name
+            canonical = resolve_app_name(raw_app_name, cutoff=0.6)
+            if not canonical:
+                logger.warning("[Executor Stage c] App not recognized: %r", raw_app_name)
+                return f"Which app did you mean, Sir? I didn't recognize '{raw_app_name}'."
+            logger.info("[Executor Stage c] Tool called: dm.laptop.launch_app(name=%r)", canonical)
+            result = self.dm.laptop.launch_app(canonical)
             return result
 
         if i == "open_url":
@@ -171,14 +191,17 @@ class ActionExecutor:
             # If not a full URL yet, add https
             if not url.startswith("http"):
                 url = "https://" + url
+            logger.info("[Executor Stage c] Tool called: dm.browser.open(url=%r)", url)
             return self.dm.browser.open(url)
 
         if i == "close_browser":
+            logger.info("[Executor Stage c] Tool called: dm.browser.close")
             return self.dm.browser.close()
 
         if i == "search_web":
             if not q:
                 return "What should I search for, Sir?"
+            logger.info("[Executor Stage c] Tool called: dm.browser.search_google(query=%r)", q)
             return self.dm.browser.search_google(q)
 
         if i == "youtube_play":
@@ -186,9 +209,8 @@ class ActionExecutor:
 
         if i == "youtube_search":
             song = q or intent.query or "top songs"
-            search_url = f"https://www.youtube.com/results?search_query={song.replace(' ', '+')}"
-            webbrowser.open(search_url)
-            return f"Searching YouTube for '{song}', Sir."
+            logger.info("[Executor Stage c] Tool called: dm.browser.youtube_search(query=%r)", song)
+            return self.dm.browser.youtube_search(song)
 
         # ── NOTEPAD ───────────────────────────────────────────────────────────
         if i == "open_app" and intent.targets and "notepad" in intent.targets[0]:
@@ -222,7 +244,7 @@ class ActionExecutor:
             msg = q or raw
             try:
                 # Open ChatGPT if not already open
-                webbrowser.open("https://chatgpt.com")
+                self.dm.browser.open("https://chatgpt.com")
                 time.sleep(2.5)
                 import pyautogui
                 pyautogui.hotkey("ctrl", "l")   # focus address bar
@@ -429,19 +451,8 @@ class ActionExecutor:
             return "Weather retrieval failed due to a network issue, Sir."
 
     def _get_news(self) -> str:
-        key = os.environ.get("NEWSAPI_API_KEY", "")
-        if not key or key.startswith("your_"):
-            return "Sir, I need a NewsAPI key. Please add NEWSAPI_API_KEY to your .env file."
-        try:
-            import requests
-            url = f"https://newsapi.org/v2/top-headlines?country=in&apiKey={key}"
-            r = requests.get(url, timeout=5).json()
-            if r.get("status") != "ok":
-                return "News server is currently unavailable, Sir."
-            titles = [art["title"] for art in r["articles"][:3] if art.get("title")]
-            return "Today's top headlines: " + " | ".join(titles)
-        except Exception:
-            return "News retrieval failed. Check your internet connection, Sir."
+        logger.info("[Executor Stage c] Tool called: dm.browser.open('https://news.google.com')")
+        return self.dm.browser.open("https://news.google.com")
 
     def _resolve_folder(self, folder: str) -> str:
         f    = folder.lower()

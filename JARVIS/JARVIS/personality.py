@@ -185,12 +185,31 @@ class PersonalityEngine:
 
         return None  # nothing special
 
+    @staticmethod
+    def _is_error_or_fallback(text: str) -> bool:
+        lower = text.lower()
+        error_indicators = (
+            "all language providers are unavailable",
+            "language module hit a snag",
+            "check the backend logs",
+            "something went sideways",
+            "neural core right now",
+            "error executing",
+            "execution broken",
+            "error:",
+        )
+        return any(ind in lower for ind in error_indicators)
+
     def wrap(self, response: str) -> str:
         """Apply personality prefix/suffix to a response string."""
         if not response:
             return response
 
         response = self._clean_response(response)
+
+        # Do not wrap or prefix error/fallback messages with personality chatter
+        if self._is_error_or_fallback(response):
+            return response
 
         if self._mode == "professional":
             prefix = random.choice(_PROFESSIONAL_PREFIX)

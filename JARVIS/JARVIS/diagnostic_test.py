@@ -305,13 +305,13 @@ test("Scheduler (add alarm)", _t_scheduler)
 print("\n[GROUP 10] Groq API Live Call")
 
 def _t_groq_live():
-    from config import GROQ_API_KEY
+    from config import GROQ_API_KEY, GROQ_MODEL
     if not GROQ_API_KEY or "your_" in str(GROQ_API_KEY):
         return "(skipped — no API key)"
     from groq import Groq
     client = Groq(api_key=GROQ_API_KEY)
     r = client.chat.completions.create(
-        model="llama-3.1-8b-instant",
+        model=GROQ_MODEL or "llama-3.3-70b-versatile",
         messages=[{"role": "user", "content": "Reply with exactly: JARVIS_ONLINE"}],
         max_tokens=15,
         temperature=0.0,

@@ -32,13 +32,15 @@ SECURITY_DIR: Path = PROJECT_ROOT / "security"
 
 def _load_env() -> None:
     """
-    Load variables from a .env file in the project root if present.
-
-    This is safe to call multiple times; later calls are no-ops.
+    Load variables from a .env file in the project root if present,
+    and from the repository root if present.
     """
     env_path = PROJECT_ROOT / ".env"
     if env_path.exists():
         load_dotenv(dotenv_path=env_path, override=False)
+    repo_env_path = PROJECT_ROOT.parent.parent / ".env"
+    if repo_env_path.exists():
+        load_dotenv(dotenv_path=repo_env_path, override=False)
 
 
 _load_env()
@@ -75,6 +77,12 @@ def env_int(key: str, default: int) -> int:
 DEBUG: bool = env_bool("JARVIS_DEBUG", False)
 
 GROQ_API_KEY: Optional[str] = env_str("GROQ_API_KEY")
+GROQ_MODEL: str = env_str("GROQ_MODEL", "llama-3.3-70b-versatile") or "llama-3.3-70b-versatile"
+GROQ_INTENT_MODEL: str = env_str("GROQ_INTENT_MODEL", GROQ_MODEL) or GROQ_MODEL
+
+DEEPSEEK_API_KEY: Optional[str] = env_str("DEEPSEEK_API_KEY")
+DEEPSEEK_MODEL: str = env_str("DEEPSEEK_MODEL", "deepseek-chat") or "deepseek-chat"
+
 ELEVENLABS_API_KEY: Optional[str] = env_str("ELEVENLABS_API_KEY")
 SERPAPI_API_KEY: Optional[str] = env_str("SERPAPI_API_KEY")
 OPENWEATHER_API_KEY: Optional[str] = env_str("OPENWEATHER_API_KEY")

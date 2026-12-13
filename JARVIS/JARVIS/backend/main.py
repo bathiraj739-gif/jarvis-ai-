@@ -10,6 +10,10 @@ logging.basicConfig(level=logging.INFO)
 
 from backend.database.db import engine, Base
 from backend.api.routes import router
+from brain.startup_check import run_llm_startup_check
+
+# Execute startup diagnostics and models list verification safely
+run_llm_startup_check()
 
 # Dynamically construct missing SQL tables. Runs cleanly if they already exist
 try:
@@ -39,6 +43,11 @@ app.include_router(router, prefix="/api/v1")
 @app.get("/")
 def endpoint_home():
     return {"message": "JARVIS Cloud Backend is strictly online.", "docs": "/docs"}
+
+@app.get("/health/llm")
+async def root_health_llm_endpoint():
+    from backend.services.jarvis_service import jarvis_core
+    return await jarvis_core.brain.get_llm_health()
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))

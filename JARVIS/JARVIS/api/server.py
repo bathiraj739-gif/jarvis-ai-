@@ -23,12 +23,6 @@ import uvicorn
 jarvis_root = Path(__file__).parent.parent
 sys.path.insert(0, str(jarvis_root))
 
-# Import JARVIS components
-from brain import BrainOrchestrator
-from security.security_integration import get_security_manager
-from api.websocket import websocket_manager, ConnectionManager
-from api.routes import commands, memory, automation
-
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
@@ -36,8 +30,26 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Global JARVIS instance
+# Import JARVIS components
+from brain import BrainOrchestrator
+from brain.startup_check import run_llm_startup_check
+from security.security_integration import get_security_manager
+
+# Global JARVIS instance and accessor (defined before route imports to avoid circular import)
 jarvis_instance: Optional[BrainOrchestrator] = None
+
+
+async def get_jarvis_instance() -> BrainOrchestrator:
+    """Get JARVIS orchestrator instance."""
+    global jarvis_instance
+    if jarvis_instance is None:
+        jarvis_instance = BrainOrchestrator()
+    return jarvis_instance
+
+
+from api.websocket import websocket_manager, ConnectionManager
+from api.routes import commands, memory, automation
+from backend.api.routes import router as v1_router
 
 
 @asynccontextmanager
@@ -46,6 +58,7 @@ async def lifespan(app: FastAPI):
     global jarvis_instance
     
     logger.info("Starting JARVIS FastAPI server...")
+    run_llm_startup_check()
     
     try:
         # Initialize JARVIS components
@@ -79,10 +92,20 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+ALLOWED_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+]
+
 # Add middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Configure appropriately for production
+    allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -122,6 +145,15 @@ async def health_check():
     return status
 
 
+@app.get("/health/llm")
+async def health_llm():
+    """Check LLM provider health status and latency."""
+    global jarvis_instance
+    if not jarvis_instance:
+        jarvis_instance = BrainOrchestrator()
+    return await jarvis_instance.get_llm_health()
+
+
 # Server info endpoint
 @app.get("/info")
 async def server_info():
@@ -150,6 +182,7 @@ async def server_info():
 
 
 # Include route modules
+app.include_router(v1_router, prefix="/api/v1", tags=["v1"])
 app.include_router(commands.router, prefix="/api/commands", tags=["commands"])
 app.include_router(memory.router, prefix="/api/memory", tags=["memory"])
 app.include_router(automation.router, prefix="/api/automation", tags=["automation"])
@@ -204,13 +237,6 @@ if static_dir.exists():
 def create_app() -> FastAPI:
     """Create and configure FastAPI application."""
     return app
-
-
-async def get_jarvis_instance() -> BrainOrchestrator:
-    """Get JARVIS orchestrator instance."""
-    if jarvis_instance is None:
-        raise HTTPException(status_code=503, detail="JARVIS not initialized")
-    return jarvis_instance
 
 
 # Development server

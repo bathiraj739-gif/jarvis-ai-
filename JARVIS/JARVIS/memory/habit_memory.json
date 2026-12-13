@@ -2,10 +2,10 @@
   {
     "id": "intent::open_url::youtube",
     "created_at": "2026-03-20T10:27:07.107776Z",
-    "updated_at": "2026-04-05T05:34:12.698730Z",
+    "updated_at": "2026-11-19T15:50:07.061987Z",
     "description": "User often issues intent 'open_url' on target 'youtube'",
-    "evidence_count": 15,
-    "last_observed_at": "2026-04-05T05:34:12.698730Z",
+    "evidence_count": 18,
+    "last_observed_at": "2026-11-19T15:50:07.061987Z",
     "metadata": {
       "last_utterance": "open youtube",
       "intent": "open_url",
@@ -17,12 +17,12 @@
   {
     "id": "intent::get_time::general",
     "created_at": "2026-03-20T10:27:08.870479Z",
-    "updated_at": "2026-04-04T19:08:56.788203Z",
+    "updated_at": "2026-11-19T12:12:21.760609Z",
     "description": "User often issues intent 'get_time'",
-    "evidence_count": 3,
-    "last_observed_at": "2026-04-04T19:08:56.788203Z",
+    "evidence_count": 6,
+    "last_observed_at": "2026-11-19T12:12:21.760609Z",
     "metadata": {
-      "last_utterance": "what time is it",
+      "last_utterance": "“What time is it?”",
       "intent": "get_time",
       "targets": []
     }
@@ -90,12 +90,12 @@
   {
     "id": "intent::llm_chat::general",
     "created_at": "2026-03-25T12:38:18.212753Z",
-    "updated_at": "2026-04-05T06:34:50.698815Z",
+    "updated_at": "2026-11-23T15:39:33.726957Z",
     "description": "User often issues intent 'llm_chat'",
-    "evidence_count": 64,
-    "last_observed_at": "2026-04-05T06:34:50.698815Z",
+    "evidence_count": 91,
+    "last_observed_at": "2026-11-23T15:39:33.726957Z",
     "metadata": {
-      "last_utterance": "thank you for watching, see you in the next video, see you in the next video, see you in",
+      "last_utterance": "Hi bro ",
       "intent": "llm_chat",
       "targets": []
     }
@@ -227,6 +227,135 @@
       "last_utterance": "okay.",
       "intent": "notepad_write",
       "targets": []
+    }
+  },
+  {
+    "id": "intent::open_app::chrome",
+    "created_at": "2026-11-19T11:46:44.700649Z",
+    "updated_at": "2026-11-19T16:33:18.103837Z",
+    "description": "User often issues intent 'open_app' on target 'chrome'",
+    "evidence_count": 15,
+    "last_observed_at": "2026-11-19T16:33:18.103837Z",
+    "metadata": {
+      "last_utterance": "I will open the chrome",
+      "intent": "open_app",
+      "targets": [
+        "chrome"
+      ]
+    }
+  },
+  {
+    "id": "intent::get_news::general",
+    "created_at": "2026-11-19T11:46:57.647187Z",
+    "updated_at": "2026-11-19T12:13:33.280755Z",
+    "description": "User often issues intent 'get_news'",
+    "evidence_count": 2,
+    "last_observed_at": "2026-11-19T12:13:33.280755Z",
+    "metadata": {
+      "last_utterance": "“Open Chrome, search for news, and lower the volume to 30%”",
+      "intent": "get_news",
+      "targets": []
+    }
+  },
+  {
+    "id": "intent::volume_down::general",
+    "created_at": "2026-11-19T11:46:57.678033Z",
+    "updated_at": "2026-11-19T12:13:33.305218Z",
+    "description": "User often issues intent 'volume_down'",
+    "evidence_count": 2,
+    "last_observed_at": "2026-11-19T12:13:33.305218Z",
+    "metadata": {
+      "last_utterance": "“Open Chrome, search for news, and lower the volume to 30%”",
+      "intent": "volume_down",
+      "targets": []
+    }
+  },
+  {
+    "id": "intent::search_web::general",
+    "created_at": "2026-11-19T14:22:45.202481Z",
+    "updated_at": "2026-11-19T15:46:31.245126Z",
+    "description": "User often issues intent 'search_web'",
+    "evidence_count": 5,
+    "last_observed_at": "2026-11-19T15:46:31.245126Z",
+    "metadata": {
+      "last_utterance": "Open Chrome, search for news, and lower the volume to 30%",
+      "intent": "search_web",
+      "targets": []
+    }
+  },
+  {
+    "id": "intent::set_volume::30",
+    "created_at": "2026-11-19T14:22:45.304256Z",
+    "updated_at": "2026-11-19T15:46:31.324062Z",
+    "description": "User often issues intent 'set_volume' on target '30'",
+    "evidence_count": 5,
+    "last_observed_at": "2026-11-19T15:46:31.324062Z",
+    "metadata": {
+      "last_utterance": "Open Chrome, search for news, and lower the volume to 30%",
+      "intent": "set_volume",
+      "targets": [
+        "30"
+      ]
+    }
+  },
+  {
+    "id": "intent::open_app::chorem",
+    "created_at": "2026-11-19T14:54:41.508311Z",
+    "updated_at": "2026-11-19T14:55:30.493926Z",
+    "description": "User often issues intent 'open_app' on target 'chorem'",
+    "evidence_count": 2,
+    "last_observed_at": "2026-11-19T14:55:30.493926Z",
+    "metadata": {
+      "last_utterance": "go to chorem",
+      "intent": "open_app",
+      "targets": [
+        "chorem"
+      ]
+    }
+  },
+  {
+    "id": "intent::open_app::new chorem new tab",
+    "created_at": "2026-11-19T14:55:14.718424Z",
+    "updated_at": "2026-11-19T14:55:14.718424Z",
+    "description": "User often issues intent 'open_app' on target 'new chorem new tab'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-11-19T14:55:14.718424Z",
+    "metadata": {
+      "last_utterance": "open new chorem new tab",
+      "intent": "open_app",
+      "targets": [
+        "new chorem new tab"
+      ]
+    }
+  },
+  {
+    "id": "intent::open_app::whatsapp",
+    "created_at": "2026-11-19T16:40:58.000780Z",
+    "updated_at": "2026-11-19T16:40:58.000780Z",
+    "description": "User often issues intent 'open_app' on target 'whatsapp'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-11-19T16:40:58.000780Z",
+    "metadata": {
+      "last_utterance": "Jarvis, what's up open",
+      "intent": "open_app",
+      "targets": [
+        "whatsapp"
+      ]
+    }
+  },
+  {
+    "id": "intent::open_app::watchup",
+    "created_at": "2026-11-19T16:41:21.913617Z",
+    "updated_at": "2026-11-19T16:41:21.913617Z",
+    "description": "User often issues intent 'open_app' on target 'watchup'",
+    "evidence_count": 1,
+    "last_observed_at": "2026-11-19T16:41:21.913617Z",
+    "metadata": {
+      "last_utterance": "Welcome, watchup",
+      "intent": "open_app",
+      "targets": [
+        "watchup"
+      ]
     }
   }
 ]

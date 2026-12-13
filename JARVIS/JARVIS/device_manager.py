@@ -41,6 +41,82 @@ from typing import List, Optional, Tuple
 logger = logging.getLogger("JARVIS.DeviceManager")
 
 
+import ctypes
+from ctypes import POINTER, c_float
+try:
+    from comtypes import COMMETHOD, GUID, IUnknown, CLSCTX_ALL, CoInitialize, CoUninitialize
+    from comtypes.client import CreateObject
+
+    CLSID_MMDeviceEnumerator = GUID('{BCDE0395-E52F-467C-8E3D-C4579291692E}')
+    IID_IMMDeviceEnumerator = GUID('{A95664D2-9614-4F35-A746-DE8DB63617E6}')
+    IID_IAudioEndpointVolume = GUID('{5CDF2C82-841E-4546-9722-0CF74078229A}')
+
+    class IAudioEndpointVolume(IUnknown):
+        _iid_ = IID_IAudioEndpointVolume
+        _methods_ = [
+            COMMETHOD([], ctypes.HRESULT, 'RegisterControlChangeNotify'),
+            COMMETHOD([], ctypes.HRESULT, 'UnregisterControlChangeNotify'),
+            COMMETHOD([], ctypes.HRESULT, 'GetChannelCount',
+                      (['out'], POINTER(ctypes.c_uint), 'pnChannelCount')),
+            COMMETHOD([], ctypes.HRESULT, 'SetMasterVolumeLevel',
+                      (['in'], c_float, 'fLevelDB'),
+                      (['in'], POINTER(GUID), 'pguidEventContext')),
+            COMMETHOD([], ctypes.HRESULT, 'SetMasterVolumeLevelScalar',
+                      (['in'], c_float, 'fLevel'),
+                      (['in'], POINTER(GUID), 'pguidEventContext')),
+            COMMETHOD([], ctypes.HRESULT, 'GetMasterVolumeLevel',
+                      (['out'], POINTER(c_float), 'pfLevelDB')),
+            COMMETHOD([], ctypes.HRESULT, 'GetMasterVolumeLevelScalar',
+                      (['out'], POINTER(c_float), 'pfLevel')),
+            COMMETHOD([], ctypes.HRESULT, 'SetChannelVolumeLevel'),
+            COMMETHOD([], ctypes.HRESULT, 'SetChannelVolumeLevelScalar'),
+            COMMETHOD([], ctypes.HRESULT, 'GetChannelVolumeLevel'),
+            COMMETHOD([], ctypes.HRESULT, 'GetChannelVolumeLevelScalar'),
+            COMMETHOD([], ctypes.HRESULT, 'SetMute',
+                      (['in'], ctypes.wintypes.BOOL, 'bMute'),
+                      (['in'], POINTER(GUID), 'pguidEventContext')),
+            COMMETHOD([], ctypes.HRESULT, 'GetMute',
+                      (['out'], POINTER(ctypes.wintypes.BOOL), 'pbMute')),
+            COMMETHOD([], ctypes.HRESULT, 'GetVolumeStepInfo'),
+            COMMETHOD([], ctypes.HRESULT, 'VolumeStepUp'),
+            COMMETHOD([], ctypes.HRESULT, 'VolumeStepDown'),
+            COMMETHOD([], ctypes.HRESULT, 'QueryHardwareSupport'),
+            COMMETHOD([], ctypes.HRESULT, 'GetVolumeRange'),
+        ]
+
+    class IMMDevice(IUnknown):
+        _iid_ = GUID('{D666063F-1587-4E43-81F1-B948E807363F}')
+        _methods_ = [
+            COMMETHOD([], ctypes.HRESULT, 'Activate',
+                      (['in'], POINTER(GUID), 'iid'),
+                      (['in'], ctypes.c_ulong, 'dwClsCtx'),
+                      (['in'], POINTER(ctypes.c_int), 'pActivationParams'),
+                      (['out'], POINTER(POINTER(IUnknown)), 'ppInterface')),
+            COMMETHOD([], ctypes.HRESULT, 'OpenPropertyStore'),
+            COMMETHOD([], ctypes.HRESULT, 'GetId'),
+            COMMETHOD([], ctypes.HRESULT, 'GetState'),
+        ]
+
+    class IMMDeviceEnumerator(IUnknown):
+        _iid_ = IID_IMMDeviceEnumerator
+        _methods_ = [
+            COMMETHOD([], ctypes.HRESULT, 'EnumAudioEndpoints'),
+            COMMETHOD([], ctypes.HRESULT, 'GetDefaultAudioEndpoint',
+                      (['in'], ctypes.c_int, 'dataFlow'),
+                      (['in'], ctypes.c_int, 'role'),
+                      (['out'], POINTER(POINTER(IMMDevice)), 'ppEndpoint')),
+        ]
+
+    def _get_audio_endpoint_volume():
+        enumerator = CreateObject(CLSID_MMDeviceEnumerator, interface=IMMDeviceEnumerator)
+        endpoint = enumerator.GetDefaultAudioEndpoint(0, 1) # eRender=0, eMultimedia=1
+        ptr = endpoint.Activate(ctypes.byref(IID_IAudioEndpointVolume), CLSCTX_ALL, None)
+        return ctypes.cast(ptr, POINTER(IAudioEndpointVolume))
+
+except Exception as _e:
+    _get_audio_endpoint_volume = None
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # WINDOWS LAPTOP DEVICE
 # ══════════════════════════════════════════════════════════════════════════════
@@ -74,30 +150,100 @@ class LaptopDevice:
         except Exception as exc:
             return f"Could not close {name}: {exc}"
 
-    # ── Volume ───────────────────────────────────────────────────────────────
+    # ── Volume Control (pycaw) ────────────────────────────────────────────────
+
+    def set_volume(self, percent: float) -> str:
+        """Set master volume to exact percentage (0-100) using pycaw."""
+        pct = max(0.0, min(100.0, float(percent)))
+        try:
+            import comtypes
+            try:
+                comtypes.CoInitialize()
+            except Exception:
+                pass
+            from pycaw.pycaw import AudioUtilities
+            devices = AudioUtilities.GetSpeakers()
+            volume = devices.EndpointVolume
+            volume.SetMasterVolumeLevelScalar(pct / 100.0, None)
+            actual = volume.GetMasterVolumeLevelScalar() * 100.0
+            return f"Volume set to {int(round(actual))}%."
+        except Exception as e:
+            logger.error(f"[LaptopDevice] pycaw set_volume error: {e}")
+            return f"Could not set volume: {e}"
+        finally:
+            try:
+                comtypes.CoUninitialize()
+            except Exception:
+                pass
 
     def volume_up(self, steps: int = 5) -> str:
-        return self._vol("volumeup", steps)
+        try:
+            import comtypes
+            try:
+                comtypes.CoInitialize()
+            except Exception:
+                pass
+            from pycaw.pycaw import AudioUtilities
+            devices = AudioUtilities.GetSpeakers()
+            volume = devices.EndpointVolume
+            cur = volume.GetMasterVolumeLevelScalar()
+            new_val = min(1.0, cur + (steps * 0.02))
+            volume.SetMasterVolumeLevelScalar(new_val, None)
+            return f"Volume increased to {int(round(new_val * 100))}%."
+        except Exception as e:
+            logger.error(f"[LaptopDevice] pycaw volume_up error: {e}")
+            return f"Could not increase volume: {e}"
+        finally:
+            try:
+                comtypes.CoUninitialize()
+            except Exception:
+                pass
 
     def volume_down(self, steps: int = 5) -> str:
-        return self._vol("volumedown", steps)
+        try:
+            import comtypes
+            try:
+                comtypes.CoInitialize()
+            except Exception:
+                pass
+            from pycaw.pycaw import AudioUtilities
+            devices = AudioUtilities.GetSpeakers()
+            volume = devices.EndpointVolume
+            cur = volume.GetMasterVolumeLevelScalar()
+            new_val = max(0.0, cur - (steps * 0.02))
+            volume.SetMasterVolumeLevelScalar(new_val, None)
+            return f"Volume decreased to {int(round(new_val * 100))}%."
+        except Exception as e:
+            logger.error(f"[LaptopDevice] pycaw volume_down error: {e}")
+            return f"Could not decrease volume: {e}"
+        finally:
+            try:
+                comtypes.CoUninitialize()
+            except Exception:
+                pass
 
     def mute(self) -> str:
         try:
-            import pyautogui; pyautogui.press("volumemute")
-            return "Muted."
+            import comtypes
+            try:
+                comtypes.CoInitialize()
+            except Exception:
+                pass
+            from pycaw.pycaw import AudioUtilities
+            devices = AudioUtilities.GetSpeakers()
+            volume = devices.EndpointVolume
+            current_mute = volume.GetMute()
+            new_mute = not bool(current_mute)
+            volume.SetMute(new_mute, None)
+            return "Volume muted." if new_mute else "Volume unmuted."
         except Exception as e:
-            return f"Mute failed: {e}"
-
-    def _vol(self, key: str, steps: int) -> str:
-        try:
-            import pyautogui
-            for _ in range(steps):
-                pyautogui.press(key)
-            verb = "increased" if key == "volumeup" else "decreased"
-            return f"Volume {verb}."
-        except Exception as e:
-            return f"Volume error: {e}"
+            logger.error(f"[LaptopDevice] pycaw mute error: {e}")
+            return f"Could not toggle mute: {e}"
+        finally:
+            try:
+                comtypes.CoUninitialize()
+            except Exception:
+                pass
 
     # ── Screen / UI ──────────────────────────────────────────────────────────
 

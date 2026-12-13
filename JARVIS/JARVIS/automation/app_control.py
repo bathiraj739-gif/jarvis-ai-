@@ -15,60 +15,171 @@ Also handles:
 """
 
 import os
+import shutil
 import subprocess
 import logging
 import time
 import winreg
+import difflib
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple
 
 logger = logging.getLogger("JARVIS.AppControl")
+
+_USER_HOME = str(Path.home())
+_LOCAL_APP = os.environ.get("LOCALAPPDATA", os.path.join(_USER_HOME, "AppData", "Local"))
+_ROAMING_APP = os.environ.get("APPDATA", os.path.join(_USER_HOME, "AppData", "Roaming"))
+_PROG_FILES = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+_PROG_FILES_X86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
+
+# ─── Canonical App Registry with Typo/Alias Variants ────────────────────────
+APP_REGISTRY = {
+    "chrome": [
+        "chrome", "google chrome", "chrome browser", "google chrome browser",
+        "chrom", "crome", "chorem", "gchrome", "googlechrome"
+    ],
+    "brave": [
+        "brave", "brave browser"
+    ],
+    "edge": [
+        "edge", "microsoft edge", "ms edge", "msedge"
+    ],
+    "firefox": [
+        "firefox", "mozilla firefox", "fire fox"
+    ],
+    "notepad": [
+        "notepad", "note pad", "text editor"
+    ],
+    "calculator": [
+        "calculator", "calc"
+    ],
+    "vscode": [
+        "vscode", "vs code", "visual studio code", "code"
+    ],
+    "file explorer": [
+        "file explorer", "explorer", "files", "my computer", "this pc", "file manager"
+    ],
+    "spotify": [
+        "spotify"
+    ],
+    "task manager": [
+        "task manager", "taskmanager", "taskmgr"
+    ],
+    "terminal": [
+        "terminal", "windows terminal", "cmd", "command prompt", "powershell"
+    ],
+    "paint": [
+        "paint", "mspaint"
+    ],
+    "word": [
+        "word", "microsoft word", "winword"
+    ],
+    "excel": [
+        "excel", "microsoft excel"
+    ],
+    "powerpoint": [
+        "powerpoint", "power point", "ppt"
+    ],
+    "xampp": [
+        "xampp", "xampp control"
+    ],
+    "discord": [
+        "discord"
+    ],
+    "telegram": [
+        "telegram"
+    ],
+    "zoom": [
+        "zoom"
+    ],
+    "whatsapp": [
+        "whatsapp", "whats app"
+    ],
+}
+
+
+def resolve_app_name(raw_name: str, cutoff: float = 0.6) -> Optional[str]:
+    """
+    Normalize and fuzzy-match app names against APP_REGISTRY.
+    Returns canonical app name if matched with confidence >= cutoff, else None.
+    """
+    if not raw_name:
+        return None
+    cleaned = raw_name.lower().strip()
+    for prefix in ("the ", "app ", "browser ", "application "):
+        if cleaned.startswith(prefix):
+            cleaned = cleaned[len(prefix):].strip()
+    for suffix in (" app", " browser", " application"):
+        if cleaned.endswith(suffix):
+            cleaned = cleaned[:-len(suffix)].strip()
+
+    # 1. Direct canonical match
+    if cleaned in APP_REGISTRY:
+        return cleaned
+
+    # 2. Direct alias match
+    for canonical, aliases in APP_REGISTRY.items():
+        if cleaned in aliases:
+            return canonical
+
+    # 3. Fuzzy match across all candidates
+    candidates_map = {}
+    for canonical, aliases in APP_REGISTRY.items():
+        candidates_map[canonical] = canonical
+        for a in aliases:
+            candidates_map[a] = canonical
+
+    matches = difflib.get_close_matches(cleaned, candidates_map.keys(), n=1, cutoff=cutoff)
+    if matches:
+        return candidates_map[matches[0]]
+
+    return None
 
 # ─── Hardcoded known paths (checked first for speed) ─────────────────────────
 _KNOWN = {
     # Browsers
     "chrome": [
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        r"C:\Users\dhaya\AppData\Local\Google\Chrome\Application\chrome.exe",
+        os.path.join(_PROG_FILES, r"Google\Chrome\Application\chrome.exe"),
+        os.path.join(_PROG_FILES_X86, r"Google\Chrome\Application\chrome.exe"),
+        os.path.join(_LOCAL_APP, r"Google\Chrome\Application\chrome.exe"),
     ],
     "google chrome": ["chrome"],   # alias
     "edge": [
-        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        os.path.join(_PROG_FILES_X86, r"Microsoft\Edge\Application\msedge.exe"),
+        os.path.join(_PROG_FILES, r"Microsoft\Edge\Application\msedge.exe"),
     ],
     "microsoft edge": ["edge"],
     "firefox": [
-        r"C:\Program Files\Mozilla Firefox\firefox.exe",
-        r"C:\Program Files (x86)\Mozilla Firefox\firefox.exe",
+        os.path.join(_PROG_FILES, r"Mozilla Firefox\firefox.exe"),
+        os.path.join(_PROG_FILES_X86, r"Mozilla Firefox\firefox.exe"),
     ],
     "brave": [
-        r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
-        r"C:\Users\dhaya\AppData\Local\BraveSoftware\Brave-Browser\Application\brave.exe",
+        os.path.join(_PROG_FILES, r"BraveSoftware\Brave-Browser\Application\brave.exe"),
+        os.path.join(_LOCAL_APP, r"BraveSoftware\Brave-Browser\Application\brave.exe"),
     ],
 
     # Development
     "vscode": [
-        r"C:\Users\dhaya\AppData\Local\Programs\Microsoft VS Code\Code.exe",
-        r"C:\Program Files\Microsoft VS Code\Code.exe",
+        os.path.join(_LOCAL_APP, r"Programs\Microsoft VS Code\Code.exe"),
+        os.path.join(_PROG_FILES, r"Microsoft VS Code\Code.exe"),
     ],
     "vs code": ["vscode"],
     "visual studio code": ["vscode"],
     "pycharm": [
-        r"C:\Program Files\JetBrains\PyCharm Community Edition 2024.1\bin\pycharm64.exe",
-        r"C:\Program Files\JetBrains\PyCharm Professional Edition 2024.1\bin\pycharm64.exe",
+        os.path.join(_PROG_FILES, r"JetBrains\PyCharm Community Edition 2024.1\bin\pycharm64.exe"),
+        os.path.join(_PROG_FILES, r"JetBrains\PyCharm Professional Edition 2024.1\bin\pycharm64.exe"),
     ],
     "intellij": [
-        r"C:\Program Files\JetBrains\IntelliJ IDEA 2024.1\bin\idea64.exe",
+        os.path.join(_PROG_FILES, r"JetBrains\IntelliJ IDEA 2024.1\bin\idea64.exe"),
     ],
     "android studio": [
-        r"C:\Program Files\Android\Android Studio\bin\studio64.exe",
+        os.path.join(_PROG_FILES, r"Android\Android Studio\bin\studio64.exe"),
     ],
     "git bash": [
-        r"C:\Program Files\Git\git-bash.exe",
+        os.path.join(_PROG_FILES, r"Git\git-bash.exe"),
     ],
     "postman": [
-        r"C:\Users\dhaya\AppData\Local\Postman\Postman.exe",
+        os.path.join(_LOCAL_APP, r"Postman\Postman.exe"),
     ],
 
     # XAMPP
@@ -81,61 +192,60 @@ _KNOWN = {
 
     # Database tools
     "mysql workbench": [
-        r"C:\Program Files\MySQL\MySQL Workbench 8.0\MySQLWorkbench.exe",
+        os.path.join(_PROG_FILES, r"MySQL\MySQL Workbench 8.0\MySQLWorkbench.exe"),
     ],
     "dbeaver": [
-        r"C:\Program Files\DBeaver\dbeaver.exe",
-        r"C:\Users\dhaya\AppData\Local\DBeaver\dbeaver.exe",
+        os.path.join(_PROG_FILES, r"DBeaver\dbeaver.exe"),
+        os.path.join(_LOCAL_APP, r"DBeaver\dbeaver.exe"),
     ],
 
     # Office
     "word": [
-        r"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE",
-        r"C:\Program Files (x86)\Microsoft Office\root\Office16\WINWORD.EXE",
+        os.path.join(_PROG_FILES, r"Microsoft Office\root\Office16\WINWORD.EXE"),
+        os.path.join(_PROG_FILES_X86, r"Microsoft Office\root\Office16\WINWORD.EXE"),
     ],
     "microsoft word": ["word"],
     "excel": [
-        r"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE",
-        r"C:\Program Files (x86)\Microsoft Office\root\Office16\EXCEL.EXE",
+        os.path.join(_PROG_FILES, r"Microsoft Office\root\Office16\EXCEL.EXE"),
+        os.path.join(_PROG_FILES_X86, r"Microsoft Office\root\Office16\EXCEL.EXE"),
     ],
     "powerpoint": [
-        r"C:\Program Files\Microsoft Office\root\Office16\POWERPNT.EXE",
+        os.path.join(_PROG_FILES, r"Microsoft Office\root\Office16\POWERPNT.EXE"),
     ],
     "outlook": [
-        r"C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE",
+        os.path.join(_PROG_FILES, r"Microsoft Office\root\Office16\OUTLOOK.EXE"),
     ],
     "teams": [
-        r"C:\Users\dhaya\AppData\Local\Microsoft\Teams\Update.exe",
-        r"C:\Program Files\Microsoft\Teams\current\Teams.exe",
+        os.path.join(_LOCAL_APP, r"Microsoft\Teams\Update.exe"),
+        os.path.join(_PROG_FILES, r"Microsoft\Teams\current\Teams.exe"),
     ],
 
     # Media
     "spotify": [
-        r"C:\Users\dhaya\AppData\Roaming\Spotify\Spotify.exe",
-        r"C:\Users\dhaya\AppData\Local\Microsoft\WindowsApps\Spotify.exe",
+        os.path.join(_ROAMING_APP, r"Spotify\Spotify.exe"),
+        os.path.join(_LOCAL_APP, r"Microsoft\WindowsApps\Spotify.exe"),
     ],
     "vlc": [
-        r"C:\Program Files\VideoLAN\VLC\vlc.exe",
-        r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe",
+        os.path.join(_PROG_FILES, r"VideoLAN\VLC\vlc.exe"),
+        os.path.join(_PROG_FILES_X86, r"VideoLAN\VLC\vlc.exe"),
     ],
     "media player": [
-        r"C:\Program Files\Windows Media Player\wmplayer.exe",
+        os.path.join(_PROG_FILES, r"Windows Media Player\wmplayer.exe"),
     ],
 
     # Communication
     "discord": [
-        r"C:\Users\dhaya\AppData\Roaming\discord\Discord.exe",
-        r"C:\Users\dhaya\AppData\Local\discord\app-1.0.9168\Discord.exe",
+        os.path.join(_ROAMING_APP, r"discord\Discord.exe"),
     ],
     "telegram": [
-        r"C:\Users\dhaya\AppData\Roaming\Telegram Desktop\Telegram.exe",
-        r"C:\Users\dhaya\AppData\Local\Telegram Desktop\Telegram.exe",
+        os.path.join(_ROAMING_APP, r"Telegram Desktop\Telegram.exe"),
+        os.path.join(_LOCAL_APP, r"Telegram Desktop\Telegram.exe"),
     ],
     "zoom": [
-        r"C:\Users\dhaya\AppData\Roaming\Zoom\bin\Zoom.exe",
+        os.path.join(_ROAMING_APP, r"Zoom\bin\Zoom.exe"),
     ],
     "whatsapp": [
-        r"C:\Users\dhaya\AppData\Local\WhatsApp\WhatsApp.exe",
+        os.path.join(_LOCAL_APP, r"WhatsApp\WhatsApp.exe"),
     ],
 
     # Windows Built-in
@@ -250,11 +360,11 @@ def _find_in_programs(app_name: str) -> Optional[str]:
     """Search common Program Files directories for executable."""
     search = app_name.lower().replace(" ", "")
     search_dirs = [
-        r"C:\Program Files",
-        r"C:\Program Files (x86)",
-        r"C:\Users\dhaya\AppData\Local\Programs",
-        r"C:\Users\dhaya\AppData\Roaming",
-        r"C:\Users\dhaya\AppData\Local",
+        _PROG_FILES,
+        _PROG_FILES_X86,
+        os.path.join(_LOCAL_APP, "Programs"),
+        _ROAMING_APP,
+        _LOCAL_APP,
     ]
     for base in search_dirs:
         if not os.path.exists(base):
@@ -301,36 +411,150 @@ def _find_in_path(app_name: str) -> Optional[str]:
     return None
 
 
+def find_chrome() -> Optional[str]:
+    r"""
+    Locate chrome.exe from:
+    1. C:\Program Files\Google\Chrome\Application\chrome.exe
+    2. C:\Program Files (x86)\Google\Chrome\Application\chrome.exe
+    3. %LOCALAPPDATA%\Google\Chrome\Application\chrome.exe
+    4. Registry: HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe
+    """
+    candidates = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.join(_LOCAL_APP, r"Google\Chrome\Application\chrome.exe"),
+        os.path.join(_PROG_FILES, r"Google\Chrome\Application\chrome.exe"),
+        os.path.join(_PROG_FILES_X86, r"Google\Chrome\Application\chrome.exe"),
+    ]
+    for c in candidates:
+        if c and os.path.isfile(c):
+            logger.info(f"[CHROME] Located at path: {c}")
+            return c
+
+    # Registry lookup: HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe
+    reg_roots = [
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"),
+        (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"),
+    ]
+    for root, subkey in reg_roots:
+        try:
+            with winreg.OpenKey(root, subkey) as k:
+                val, _ = winreg.QueryValueEx(k, "")
+                if val and os.path.isfile(val):
+                    logger.info(f"[CHROME] Located via registry: {val}")
+                    return val
+        except Exception:
+            pass
+
+    # PATH lookup fallback
+    which = shutil.which("chrome") or shutil.which("chrome.exe")
+    if which and os.path.isfile(which):
+        logger.info(f"[CHROME] Located via PATH: {which}")
+        return which
+
+    return None
+
+
+def verify_chrome_launch(timeout: float = 3.0) -> bool:
+    """Verify with psutil that a chrome.exe process exists within timeout seconds."""
+    import psutil
+    end_time = time.time() + timeout
+    while time.time() < end_time:
+        for proc in psutil.process_iter(['name']):
+            try:
+                if proc.info['name'] and proc.info['name'].lower() == 'chrome.exe':
+                    return True
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        time.sleep(0.2)
+    return False
+
+
+def launch_chrome(url: Optional[str] = None) -> Tuple[bool, str]:
+    """
+    Launch Chrome for real using os.startfile or subprocess.Popen.
+    Verify launch with psutil within 4 seconds.
+    """
+    chrome_path = find_chrome()
+    if not chrome_path:
+        logger.error("[CHROME] chrome.exe not found at the expected paths.")
+        return False, "Chrome not found at the expected paths."
+
+    target_url = url or "https://www.google.com"
+    logger.info(f"[CHROME] Launching Chrome (url: {target_url}) via path: {chrome_path}")
+    launched = False
+
+    # Strategy 1: os.startfile if standalone
+    if not url:
+        try:
+            os.startfile(chrome_path)
+            launched = True
+            logger.info("[CHROME] Launched via os.startfile")
+        except Exception as se_err:
+            logger.debug(f"[CHROME] os.startfile failed: {se_err}")
+
+    # Strategy 2: subprocess.Popen
+    if not launched:
+        try:
+            proc = subprocess.Popen([chrome_path, target_url])
+            launched = True
+            logger.info(f"[CHROME] Process spawned with PID: {proc.pid}")
+        except Exception as e:
+            logger.warning(f"[CHROME] Direct Popen failed: {e}. Trying fallback 'cmd /c start chrome'...")
+            try:
+                cmd = f'cmd /c start chrome "{target_url}"'
+                subprocess.Popen(cmd, shell=True)
+                launched = True
+            except Exception as e2:
+                logger.error(f"[CHROME] Fallback launch failed: {e2}")
+                return False, f"Failed to launch Chrome: {e2}"
+
+    if verify_chrome_launch(timeout=4.0):
+        logger.info("[CHROME] Successfully verified chrome.exe running via psutil.")
+        if url:
+            return True, f"Opened {url} in Chrome, Sir."
+        return True, "Opening Google Chrome, Sir."
+    else:
+        logger.error("[CHROME] Failed to verify chrome.exe running within 4 seconds.")
+        return False, "Failed to launch Chrome: process did not start within 4 seconds."
+
+
 def find_app(name: str) -> Optional[str]:
     """
-    Find application executable by name.
+    Find application executable by canonical or alias name.
     Returns executable path string or None if not found.
     """
     name_lower = name.lower().strip()
+    canonical = resolve_app_name(name_lower) or name_lower
+
+    if canonical == "chrome":
+        chrome = find_chrome()
+        if chrome:
+            return chrome
 
     # 1. Check hardcoded known paths
-    paths = _resolve_alias(name_lower)
+    paths = _resolve_alias(canonical)
     for path in paths:
         if path.startswith("start "):
-            return path  # shell command
+            return path
         if os.path.exists(path):
             return path
-        # If it's a built-in exe (no path separator), try running directly
         if os.sep not in path and "/" not in path:
             return path
 
     # 2. Windows Registry
-    reg = _find_in_registry(name_lower)
+    reg = _find_in_registry(canonical)
     if reg:
         return reg
 
     # 3. Program Files scan
-    scan = _find_in_programs(name_lower)
+    scan = _find_in_programs(canonical)
     if scan:
         return scan
 
     # 4. System PATH
-    path_found = _find_in_path(name_lower)
+    path_found = _find_in_path(canonical)
     if path_found:
         return path_found
 
@@ -339,36 +563,39 @@ def find_app(name: str) -> Optional[str]:
 
 def launch(app_name: str) -> str:
     """
-    Find and launch an application by name.
-    Returns status string.
+    Find and launch an application by name with fuzzy-matching.
+    Returns honest status string.
     """
     name = app_name.strip()
-    path = find_app(name.lower())
+    canonical = resolve_app_name(name, cutoff=0.6)
+
+    if not canonical:
+        logger.warning(f"[LAUNCH] App name not recognized with >= 0.6 confidence: '{name}'")
+        return f"Which app did you mean, Sir? I didn't recognize '{name}'."
+
+    logger.info(f"[LAUNCH] Resolved '{name}' -> '{canonical}'")
+
+    if canonical == "chrome":
+        ok, msg = launch_chrome()
+        return msg
+
+    path = find_app(canonical)
 
     if path:
         try:
             if path.startswith("start "):
-                # Windows URI or shell start command
                 subprocess.Popen(path, shell=True)
+            elif os.path.isfile(path):
+                subprocess.Popen([path])
             else:
-                subprocess.Popen(path, shell=True)
-            logger.info(f"[LAUNCH] {name} → {path}")
-            return f"Opening {name}, Sir."
+                subprocess.Popen(f'"{path}"', shell=True)
+            logger.info(f"[LAUNCH] {canonical} → {path}")
+            return f"Opening {canonical}, Sir."
         except Exception as e:
-            logger.error(f"[LAUNCH ERROR] {name}: {e}")
-            # Try shell fallback
-            try:
-                subprocess.Popen(["start", path], shell=True)
-                return f"Opening {name}."
-            except Exception as e2:
-                return f"Could not open {name}: {e2}"
+            logger.error(f"[LAUNCH ERROR] {canonical}: {e}")
+            return f"Failed to open {canonical}: {e}"
     else:
-        # Last resort: try running the name directly with shell
-        try:
-            subprocess.Popen(name, shell=True)
-            return f"Attempting to open {name}."
-        except Exception as e:
-            return f"Application '{name}' not found. Please install it or provide the path."
+        return f"Application '{canonical}' not found on this system."
 
 
 # ─── XAMPP Service Control ────────────────────────────────────────────────────

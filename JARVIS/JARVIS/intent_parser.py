@@ -64,7 +64,10 @@ STOP_PHRASES = [
     "jarvis stop", "turn off", "goodbye jarvis",
 ]
 
-_SPLIT_RE = re.compile(r"\s+(?:and\s+then|then|and)\s+", re.IGNORECASE)
+_SPLIT_RE = re.compile(
+    r"\s*(?:,\s*(?:and\s+then|then|and)\s+|,\s*(?=(?:open|launch|go to|search|set|lower|raise|turn|type|close|mute)\b)|\s+(?:and\s+then|then|and)\s+|;\s*)\s*",
+    re.IGNORECASE,
+)
 
 # ── WAKE WORD PREFIX CLEANER ──────────────────────────────────────────────────
 _WAKE_PREFIXES = [
@@ -95,16 +98,22 @@ def split_commands(text: str) -> List[str]:
 
 
 def _clean(text: str) -> str:
-    """Lowercase, strip punctuation, remove wake-word prefixes."""
+    """Lowercase, strip punctuation, quotes, remove wake-word prefixes."""
     t = text.lower().strip()
+    t = t.strip("\"'“”‘’`")
     t = re.sub(r"[,!?.]+", " ", t)
+    t = re.sub(r"[\"\'“”‘’`]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
     for ww in _WAKE_PREFIXES:
         # Remove if the text starts with the wake word
         if t.startswith(ww):
             t = t[len(ww):].strip(" ,.")
             break
-    return t
+    for pfx in ("can you please ", "could you please ", "please ", "can you ", "could you ", "would you ", "kindly ", "i will ", "i want to ", "i'd like to ", "i need to "):
+        if t.startswith(pfx):
+            t = t[len(pfx):].strip()
+            break
+    return t.strip()
 
 
 def _rule_parse(t: str, raw: str) -> Optional[IntentResult]:  # noqa: C901
@@ -148,11 +157,35 @@ def _rule_parse(t: str, raw: str) -> Optional[IntentResult]:  # noqa: C901
             extra={"needs": [] if city else ["city_name"]},
         )
 
+    # ── WEB SEARCH (Check explicit search first) ────────────────────────────────
+    for pfx in ["search for", "google search for", "search google for",
+                "google for", "look up", "search"]:
+        if t.startswith(pfx + " "):
+            q = t[len(pfx):].strip().strip(".,")
+            if q:
+                return IntentResult(intent="search_web", query=q, raw=raw, confidence=1.0)
+
     # ── NEWS ───────────────────────────────────────────────────────────────────
-    if "news" in t or "headlines" in t or "latest news" in t:
+    if any(x in t for x in ["get news", "tell me the news", "what's the news", "what is the news", "latest news", "today's headlines", "news headlines", "read news", "show news"]):
         return IntentResult(intent="get_news", raw=raw, confidence=1.0)
 
     # ── VOLUME ─────────────────────────────────────────────────────────────────
+    # Exact volume percentage: "set volume to 30%", "volume to 30%", "lower the volume to 30%", "turn volume to 30%"
+    vol_match = re.search(r"(?:set|turn|change|adjust|put|lower|raise|bring)?\s*(?:the\s+)?volume\s+(?:to\s+|at\s+)?(\d{1,3})\s*%?", t)
+    if vol_match and vol_match.group(1):
+        try:
+            percent = int(vol_match.group(1))
+            if 0 <= percent <= 100:
+                return IntentResult(
+                    intent="set_volume",
+                    targets=[str(percent)],
+                    query=str(percent),
+                    raw=raw,
+                    confidence=1.0
+                )
+        except ValueError:
+            pass
+
     if any(x in t for x in ["volume up", "louder", "turn up", "increase volume", "raise volume"]):
         return IntentResult(intent="volume_up", raw=raw, confidence=1.0)
     if any(x in t for x in ["volume down", "quieter", "turn down", "decrease volume", "lower volume"]):
@@ -286,9 +319,18 @@ def _rule_parse(t: str, raw: str) -> Optional[IntentResult]:  # noqa: C901
             if not target:
                 continue
 
-            # Check known web sites first
+            from automation.app_control import resolve_app_name
+
+            # Check known apps first via resolve_app_name (handles typos like 'chorem', 'crome', etc.)
+            resolved_app = resolve_app_name(target, cutoff=0.6)
+            if resolved_app:
+                print(f"  [ACTION] → open_app (resolved): {resolved_app}", flush=True)
+                return IntentResult(intent="open_app", targets=[resolved_app],
+                                    raw=raw, confidence=1.0)
+
+            # Check known web sites
             for name, url in KNOWN_SITES.items():
-                if name in target:
+                if name == target or name in target.split():
                     print(f"  [ACTION] → open_url: {url}", flush=True)
                     return IntentResult(
                         intent="open_url",
@@ -297,7 +339,7 @@ def _rule_parse(t: str, raw: str) -> Optional[IntentResult]:  # noqa: C901
                         raw=raw, confidence=1.0,
                     )
 
-            # Check known apps
+            # Check known apps in KNOWN_APPS list
             for app in KNOWN_APPS:
                 if app in target:
                     print(f"  [ACTION] → open_app: {app}", flush=True)
@@ -315,9 +357,14 @@ def _rule_parse(t: str, raw: str) -> Optional[IntentResult]:  # noqa: C901
             return IntentResult(intent="open_app", targets=[target],
                                 raw=raw, confidence=0.80)
 
-    # ── BROWSER SHORTHAND ─────────────────────────────────────────────────────
-    if t in {"open browser", "browser", "launch browser", "open chrome"}:
+    # ── BROWSER / APP SHORTHAND ───────────────────────────────────────────────
+    if t in {"open browser", "browser", "launch browser", "open chrome", "go to chrome", "launch chrome", "go to chorem"}:
         return IntentResult(intent="open_app", targets=["chrome"], raw=raw, confidence=1.0)
+
+    from automation.app_control import resolve_app_name
+    standalone_app = resolve_app_name(t, cutoff=0.6)
+    if standalone_app:
+        return IntentResult(intent="open_app", targets=[standalone_app], raw=raw, confidence=1.0)
 
     return None  # No rule matched → escalate to LLM
 
@@ -340,7 +387,7 @@ FULL INTENT ENUM (use exactly these strings):
   open_app, open_url, close_browser,
   search_web, youtube_play, youtube_search,
   get_time, get_date, get_weather, get_news,
-  volume_up, volume_down, mute,
+  volume_up, volume_down, set_volume, mute,
   take_screenshot, lock_screen,
   scroll_up, scroll_down,
   type_text, click, notepad_write,
@@ -361,44 +408,79 @@ Rules:
 
 
 def _llm_parse(text: str) -> IntentResult:
-    """Use local Ollama to parse ambiguous commands into a structured intent."""
+    """Parse ambiguous commands into a structured intent using Ollama or Groq (GROQ_INTENT_MODEL)."""
     import json as _json
     import requests
-    try:
-        # Auto-detect installed model
-        from brain.ollama_agent import _get_best_model
-        model = _get_best_model()
+    from brain.ollama_agent import is_ollama_available
 
-        payload = {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": _LLM_SYSTEM},
-                {"role": "user",   "content": text},
-            ],
-            "stream": False,
-            "options": {"temperature": 0.1, "num_predict": 150}
-        }
-        resp = requests.post("http://localhost:11434/api/chat", json=payload, timeout=8)
-        resp.raise_for_status()
-        raw_json = resp.json().get("message", {}).get("content", "").strip()
-        # Strip any markdown code fences
-        raw_json = re.sub(r"^```[a-z]*\n?", "", raw_json)
-        raw_json = re.sub(r"\n?```$", "", raw_json)
-        data = _json.loads(raw_json)
-        result = IntentResult(
-            intent=str(data.get("intent", "llm_chat")),
-            targets=list(data.get("targets", [])),
-            query=data.get("query") or None,
-            raw=text,
-            confidence=float(data.get("confidence", 0.75)),
-            extra={"needs": data.get("needs", [])},
-        )
-        print(f"  [LLM INTENT] → {result}", flush=True)
-        return result
+    # 1. Try Ollama if running locally (fast check with 60s cache)
+    if is_ollama_available(timeout=1.0):
+        try:
+            from brain.ollama_agent import _get_best_model
+            model = _get_best_model()
+
+            payload = {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": _LLM_SYSTEM},
+                    {"role": "user",   "content": text},
+                ],
+                "stream": False,
+                "options": {"temperature": 0.1, "num_predict": 150}
+            }
+            resp = requests.post("http://localhost:11434/api/chat", json=payload, timeout=5)
+            resp.raise_for_status()
+            raw_json = resp.json().get("message", {}).get("content", "").strip()
+            raw_json = re.sub(r"^```[a-z]*\n?", "", raw_json)
+            raw_json = re.sub(r"\n?```$", "", raw_json)
+            data = _json.loads(raw_json)
+            result = IntentResult(
+                intent=str(data.get("intent", "llm_chat")),
+                targets=list(data.get("targets", [])),
+                query=data.get("query") or None,
+                raw=text,
+                confidence=float(data.get("confidence", 0.75)),
+                extra={"needs": data.get("needs", [])},
+            )
+            print(f"  [LLM INTENT (Ollama)] → {result}", flush=True)
+            return result
+        except Exception as e:
+            logger.warning("[Intent/LLM] Ollama parse failed: %s", e)
+
+    # 2. Fast Fallback to Groq using GROQ_INTENT_MODEL
+    try:
+        from config import GROQ_API_KEY, GROQ_INTENT_MODEL
+        if GROQ_API_KEY:
+            from groq import Groq
+            client = Groq(api_key=GROQ_API_KEY, timeout=10.0)
+            model_name = GROQ_INTENT_MODEL or "llama-3.3-70b-versatile"
+            res = client.chat.completions.create(
+                model=model_name,
+                messages=[
+                    {"role": "system", "content": _LLM_SYSTEM},
+                    {"role": "user", "content": text},
+                ],
+                temperature=0.1,
+            )
+            raw_json = res.choices[0].message.content or ""
+            raw_json = re.sub(r"^```[a-z]*\n?", "", raw_json.strip())
+            raw_json = re.sub(r"\n?```$", "", raw_json.strip())
+            data = _json.loads(raw_json)
+            result = IntentResult(
+                intent=str(data.get("intent", "llm_chat")),
+                targets=list(data.get("targets", [])),
+                query=data.get("query") or None,
+                raw=text,
+                confidence=float(data.get("confidence", 0.85)),
+                extra={"needs": data.get("needs", [])},
+            )
+            print(f"  [LLM INTENT (Groq)] → {result}", flush=True)
+            return result
     except Exception as e:
-        logger.warning("[Intent/LLM] Ollama parse failed: %s", e)
-        # Fallback: treat it as a conversation
-        return IntentResult(intent="llm_chat", raw=text, confidence=0.6)
+        logger.warning("[Intent/LLM] Groq intent parse failed: %s", e)
+
+    # 3. Final Fallback: treat as conversation
+    return IntentResult(intent="llm_chat", raw=text, confidence=0.6)
 
 
 # ── Public Parser ─────────────────────────────────────────────────────────────

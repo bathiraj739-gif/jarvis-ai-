@@ -34,9 +34,11 @@ if TYPE_CHECKING:
 
 # ── Internal agents ───────────────────────────────────────────────────────────
 from .groq_agent import GroqAgent, GroqAgentError
-from .ollama_agent import OllamaAgent, OllamaAgentConfig, OllamaAgentError
+from .deepseek_agent import DeepSeekAgent, DeepSeekAgentError
+from .ollama_agent import OllamaAgent, OllamaAgentConfig, OllamaAgentError, is_ollama_available
 from .message_bus  import Message, MessageBus
 from .learning_agent import LearningAgent
+from config import GROQ_API_KEY, GROQ_MODEL, DEEPSEEK_API_KEY, DEEPSEEK_MODEL
 
 # ── Unified schema ────────────────────────────────────────────────────────────
 from intent_parser import IntentResult
@@ -124,7 +126,7 @@ class BrainOrchestrator:
         "open_app", "open_url", "close_browser",
         "search_web", "youtube_play", "youtube_search",
         "get_time", "get_date", "get_weather", "get_news",
-        "volume_up", "volume_down", "mute",
+        "volume_up", "volume_down", "set_volume", "mute",
         "take_screenshot", "lock_screen",
         "scroll_up", "scroll_down",
         "type_text", "click", "notepad_write", "type_chatgpt",
@@ -160,36 +162,40 @@ class BrainOrchestrator:
     # ── LLM lazy init ────────────────────────────────────────────────────────
 
     def _ollama_available(self) -> bool:
-        try:
-            response = requests.get(
-                OllamaAgentConfig().base_url.replace("/api/chat", "/api/tags"),
-                timeout=2,
-            )
-            response.raise_for_status()
-            return True
-        except Exception:
-            return False
+        return is_ollama_available(timeout=1.0)
 
     def _get_llm(self) -> Optional[Any]:
         if self._llm is None and not self._llm_init_attempted:
             self._llm_init_attempted = True
+            # Prefer Groq as primary provider
+            if GROQ_API_KEY:
+                try:
+                    self._llm = GroqAgent()
+                    logger.info("[Brain] Groq LLM agent initialised as primary.")
+                    return self._llm
+                except GroqAgentError as e:
+                    logger.warning("[Brain] Groq unavailable: %s", e)
+                except Exception as e:
+                    logger.warning("[Brain] Groq init failed: %s", e)
+
+            # DeepSeek fallback
+            if DEEPSEEK_API_KEY:
+                try:
+                    self._llm = DeepSeekAgent()
+                    logger.info("[Brain] DeepSeek LLM agent initialised.")
+                    return self._llm
+                except Exception as e:
+                    logger.warning("[Brain] DeepSeek init failed: %s", e)
+
+            # Local Ollama fallback
             if self._ollama_available():
                 try:
                     self._llm = OllamaAgent()
                     logger.info("[Brain] Ollama LLM agent initialised.")
                     return self._llm
-                except OllamaAgentError as e:
-                    logger.warning("[Brain] Ollama unavailable: %s", e)
                 except Exception as e:
                     logger.warning("[Brain] Ollama init failed: %s", e)
 
-            try:
-                self._llm = GroqAgent()
-                logger.info("[Brain] Groq LLM agent initialised as fallback.")
-            except GroqAgentError as e:
-                logger.warning("[Brain] Groq unavailable: %s", e)
-            except Exception as e:
-                logger.warning("[Brain] Groq init failed: %s", e)
         return self._llm
 
     # ── Main decision entry point ──────────────────────────────────────────────
@@ -405,16 +411,11 @@ class BrainOrchestrator:
         self, user_text: str, memory: Optional["Memory"] = None
     ) -> str:
         """
-        Generate a conversational reply via local Ollama.
-        Uses Memory.conversation_context() as the unified history source.
+        Generate conversational reply using the fallback chain:
+        1. Groq (primary)
+        2. DeepSeek (fallback if DEEPSEEK_API_KEY is configured)
+        3. Ollama (offline local fallback)
         """
-        llm = self._get_llm()
-        if llm is None:
-            return (
-                "I'm not connected to my neural core right now, Sir. "
-                "Please ensure Ollama is running locally."
-            )
-
         # Build conversation history from Memory (the single source of truth)
         history: List[Dict] = []
         if memory is not None:
@@ -429,38 +430,71 @@ class BrainOrchestrator:
         if not history or history[-1].get("content") != user_text:
             history.append({"role": "user", "content": user_text})
 
-        try:
-            response = llm.complete(
-                messages=history,
-                system_prompt=_build_system_prompt(),
-            )
-            if (
-                isinstance(llm, OllamaAgent)
-                and any(
-                    phrase in response.lower()
-                    for phrase in (
-                        "ollama is offline",
-                        "taking too long",
-                        "unexpected error",
-                    )
+        system_prompt = _build_system_prompt()
+        groq_err: Optional[str] = None
+        deepseek_err: Optional[str] = None
+        ollama_err: Optional[str] = None
+
+        # ── 1. Provider: Groq (Primary) ────────────────────────────────────────
+        if GROQ_API_KEY:
+            try:
+                groq = GroqAgent()
+                return groq.complete(
+                    messages=history,
+                    system_prompt=system_prompt,
+                    timeout=15.0,
+                    retries=1,
                 )
-            ):
-                try:
-                    groq = GroqAgent()
-                    logger.info("[Brain] Falling back to Groq after slow/unavailable Ollama response.")
-                    return groq.complete(
-                        messages=history,
-                        system_prompt=_build_system_prompt(),
-                    )
-                except (GroqAgentError, Exception) as exc:
-                    logger.warning("[Brain] Groq fallback after Ollama failure also failed: %s", exc)
-            return response
-        except (OllamaAgentError, GroqAgentError) as e:
-            logger.error("[Brain] LLM response failed: %s", e)
-            return "My language module hit a snag, Sir. Give me a moment."
-        except Exception as e:
-            logger.error("[Brain] Unexpected LLM error: %s", e)
-            return "Something went sideways on my end, Sir. Let me regroup."
+            except Exception as exc:
+                groq_err = str(exc)
+                logger.warning("[Brain] Groq completion failed: %s. Attempting fallback...", exc)
+        else:
+            groq_err = "GROQ_API_KEY not configured"
+            logger.info("[Brain] GROQ_API_KEY not configured. Skipping Groq.")
+
+        # ── 2. Provider: DeepSeek (Secondary Fallback) ─────────────────────────
+        if DEEPSEEK_API_KEY:
+            try:
+                logger.info("[Brain] Trying DeepSeek fallback...")
+                deepseek = DeepSeekAgent()
+                return deepseek.complete(
+                    messages=history,
+                    system_prompt=system_prompt,
+                    timeout=15.0,
+                    retries=1,
+                )
+            except Exception as exc:
+                deepseek_err = str(exc)
+                logger.warning("[Brain] DeepSeek fallback failed: %s. Attempting next fallback...", exc)
+        else:
+            deepseek_err = "not configured"
+            logger.info("[Brain] DEEPSEEK_API_KEY is not set. Skipping DeepSeek fallback.")
+
+        # ── 3. Provider: Ollama (Tertiary Fallback) ────────────────────────────
+        if is_ollama_available(timeout=1.0):
+            try:
+                logger.info("[Brain] Trying Ollama fallback...")
+                ollama = OllamaAgent()
+                return ollama.complete(
+                    messages=history,
+                    system_prompt=system_prompt,
+                    timeout=15.0,
+                    retries=1,
+                )
+            except Exception as exc:
+                ollama_err = str(exc)
+                logger.warning("[Brain] Ollama fallback failed: %s", exc)
+        else:
+            ollama_err = "offline"
+            logger.info("[Brain] Ollama is offline. Skipping Ollama fallback.")
+
+        # ── All Providers Failed ───────────────────────────────────────────────
+        short_details = f"Groq: {groq_err or 'failed'}, DeepSeek: {deepseek_err or 'failed'}, Ollama: {ollama_err or 'offline'}"
+        logger.error("[Brain] All language providers failed: %s", short_details)
+        return (
+            f"All language providers are unavailable right now ({short_details}). "
+            "Check the backend logs. My language module hit a snag, Sir. Give me a moment."
+        )
 
     def _post_assistant(self, text: str) -> None:
         self.bus.post(Message(role="assistant", content=text, sender="brain"))
@@ -501,6 +535,104 @@ class BrainOrchestrator:
                 "learning": "ok",
                 "bus":      "ok",
             },
+        }
+
+    async def get_llm_health(self) -> dict:
+        """Test each LLM provider with a tiny prompt and return detailed health status."""
+        import time
+        results: Dict[str, Any] = {}
+        overall_ok = False
+
+        # 1. Test Groq
+        groq_start = time.time()
+        try:
+            if not GROQ_API_KEY:
+                results["groq"] = {
+                    "status": "error",
+                    "model": GROQ_MODEL,
+                    "latency_ms": None,
+                    "error": "GROQ_API_KEY not configured",
+                }
+            else:
+                agent = GroqAgent()
+                resp = agent.complete([{"role": "user", "content": "ping"}], system_prompt="Respond with 'pong' only.", timeout=15.0, retries=0)
+                latency = round((time.time() - groq_start) * 1000, 2)
+                results["groq"] = {
+                    "status": "ok",
+                    "model": agent.model,
+                    "latency_ms": latency,
+                    "error": None,
+                }
+                overall_ok = True
+        except Exception as e:
+            results["groq"] = {
+                "status": "error",
+                "model": GROQ_MODEL,
+                "latency_ms": round((time.time() - groq_start) * 1000, 2),
+                "error": str(e),
+            }
+
+        # 2. Test DeepSeek
+        ds_start = time.time()
+        try:
+            if not DEEPSEEK_API_KEY:
+                results["deepseek"] = {
+                    "status": "skipped",
+                    "model": DEEPSEEK_MODEL,
+                    "latency_ms": None,
+                    "error": "DEEPSEEK_API_KEY not set",
+                }
+            else:
+                agent = DeepSeekAgent()
+                resp = agent.complete([{"role": "user", "content": "ping"}], system_prompt="Respond with 'pong' only.", timeout=15.0, retries=0)
+                latency = round((time.time() - ds_start) * 1000, 2)
+                results["deepseek"] = {
+                    "status": "ok",
+                    "model": agent.model,
+                    "latency_ms": latency,
+                    "error": None,
+                }
+                overall_ok = True
+        except Exception as e:
+            results["deepseek"] = {
+                "status": "error",
+                "model": DEEPSEEK_MODEL,
+                "latency_ms": round((time.time() - ds_start) * 1000, 2),
+                "error": str(e),
+            }
+
+        # 3. Test Ollama
+        ol_start = time.time()
+        try:
+            if not is_ollama_available(timeout=1.0):
+                results["ollama"] = {
+                    "status": "offline",
+                    "model": "local",
+                    "latency_ms": round((time.time() - ol_start) * 1000, 2),
+                    "error": "Ollama server not reachable on localhost:11434",
+                }
+            else:
+                agent = OllamaAgent()
+                resp = agent.complete([{"role": "user", "content": "ping"}], system_prompt="Respond with 'pong' only.", timeout=15.0, retries=0)
+                latency = round((time.time() - ol_start) * 1000, 2)
+                results["ollama"] = {
+                    "status": "ok",
+                    "model": agent._config.model,
+                    "latency_ms": latency,
+                    "error": None,
+                }
+                overall_ok = True
+        except Exception as e:
+            results["ollama"] = {
+                "status": "error",
+                "model": "local",
+                "latency_ms": round((time.time() - ol_start) * 1000, 2),
+                "error": str(e),
+            }
+
+        return {
+            "status": "healthy" if overall_ok else "unhealthy",
+            "providers": results,
         }
 
     async def get_command_history(self, limit: int = 50, user_id: str = None) -> list:

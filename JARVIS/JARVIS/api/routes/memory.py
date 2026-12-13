@@ -20,7 +20,10 @@ jarvis_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(jarvis_root))
 
 from brain import BrainOrchestrator
-from memory.memory_manager import MemoryManager
+try:
+    from memory_pkg.memory_manager import MemoryManager
+except ImportError:
+    from memory.memory_manager import MemoryManager
 from security.security_integration import get_security_manager, SecurityManager
 from api.server import get_jarvis_instance
 

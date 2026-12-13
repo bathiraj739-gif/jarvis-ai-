@@ -12,7 +12,7 @@ Uses Playwright (persistent browser state) for:
 Browser stays open across commands (persistent context).
 """
 
-import logging, time, urllib.parse, io
+import logging, time, urllib.parse, io, os, subprocess
 from typing import Optional
 
 logger = logging.getLogger("JARVIS.Browser")
@@ -22,6 +22,20 @@ _pw   = None
 _br   = None
 _ctx  = None
 _page = None
+_playwright_available = None
+
+
+def _is_playwright_ready() -> bool:
+    global _playwright_available
+    if _playwright_available is not None:
+        return _playwright_available
+    try:
+        import playwright
+        ms_pw = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'ms-playwright')
+        _playwright_available = os.path.exists(ms_pw) and bool(os.listdir(ms_pw))
+    except Exception:
+        _playwright_available = False
+    return _playwright_available
 
 
 def _alive() -> bool:
@@ -64,36 +78,38 @@ def _ensure() -> "Page":
 
 
 def open_url(url: str) -> str:
-    """Navigate to any URL."""
+    """Explicitly open a URL in Chrome only. Never webbrowser.open or os.startfile."""
     if not url.startswith("http"):
         url = "https://" + url
-    try:
-        pg = _ensure()
-        pg.goto(url, wait_until="domcontentloaded", timeout=20000)
-        title = pg.title()
-        return f"Opened {title or url}"
-    except Exception as e:
-        logger.error(f"open_url: {e}")
-        import webbrowser; webbrowser.open(url)
-        return f"Opened {url} in browser"
+
+    from automation.app_control import launch_chrome
+    success, msg = launch_chrome(url=url)
+    return msg
 
 
 def google_search(query: str) -> str:
-    """Search Google."""
-    url = f"https://www.google.com/search?q={urllib.parse.quote(query)}"
+    """Search Google explicitly in Chrome using urllib.parse.quote_plus."""
+    import urllib.parse
+    q_clean = query.strip()
+    
+    # Requirement 5: "search for news" opens https://news.google.com
+    lower_q = q_clean.lower()
+    if lower_q in ("news", "news in chrome", "for news", "for news in chrome",
+                   "search for news", "search for news in chrome", "google news"):
+        logger.info("[Browser] Routing news search to https://news.google.com in Chrome")
+        return open_url("https://news.google.com")
+
+    encoded = urllib.parse.quote_plus(q_clean)
+    url = f"https://www.google.com/search?q={encoded}"
     return open_url(url)
 
 
 def youtube_search(query: str) -> str:
-    """Open YouTube search results."""
-    url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(query)}"
-    try:
-        pg = _ensure()
-        pg.goto(url, wait_until="domcontentloaded", timeout=20000)
-        return f"Searching YouTube for: {query}"
-    except Exception as e:
-        import webbrowser; webbrowser.open(url)
-        return f"Opened YouTube search: {query}"
+    """Open YouTube search results in Chrome."""
+    import urllib.parse
+    encoded = urllib.parse.quote_plus(query.strip())
+    url = f"https://www.youtube.com/results?search_query={encoded}"
+    return open_url(url)
 
 
 def youtube_play(query: str) -> str:

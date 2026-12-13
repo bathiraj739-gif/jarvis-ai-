@@ -1,3 +1,4 @@
+import os
 from groq import Groq
 import json
 import logging
@@ -11,7 +12,7 @@ class Brain:
         self.use_local_llm = use_local_llm
         if not use_local_llm:
             self.client = Groq(api_key=api_key)
-            self.model = "llama-3.3-70b-versatile"
+            self.model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
         else:
             # If using Ollama, no API key is necessary. Requires requests.
             import requests 

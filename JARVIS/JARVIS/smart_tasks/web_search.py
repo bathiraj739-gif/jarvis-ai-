@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
-from config import GROQ_API_KEY, SERPAPI_API_KEY
+from config import GROQ_API_KEY, GROQ_MODEL, SERPAPI_API_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +83,7 @@ def _summarize_with_groq(query: str, results: List[SearchResult]) -> str:
 
     try:
         completion = client.chat.completions.create(  # type: ignore[call-arg]
-            model="llama-3.3-70b-versatile",
+            model=GROQ_MODEL or "llama-3.3-70b-versatile",
             messages=[
                 {
                     "role": "system",
